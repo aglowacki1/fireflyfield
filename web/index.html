@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Firefly Field</title>
+  <style>
+    /* The whole page is the scene: no scrolling, no margins. */
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: system-ui, sans-serif;
+      background: #0b1033;
+    }
+
+    /* Sky fills the screen. Its colours are set from JavaScript. */
+    #sky {
+      position: fixed;
+      inset: 0;
+    }
+
+    /* Sun / moon: one glowing circle in the upper right. */
+    #orb {
+      position: fixed;
+      top: 12vh;
+      right: 14vw;
+      width: clamp(60px, 16vw, 130px);
+      height: clamp(60px, 16vw, 130px);
+      border-radius: 50%;
+    }
+
+    /* Hills sit along the bottom and stretch to any screen width. */
+    #hills {
+      position: fixed;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      height: 38vh;
+    }
+
+    /* Small controls in the bottom corner (test slider for now). */
+    #controls {
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 320px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(6px);
+      color: white;
+      font-size: 14px;
+    }
+    #controls input { flex: 1; }
+    #percent { width: 3.5em; text-align: right; }
+  </style>
+</head>
+<body>
+
+  <div id="sky"></div>
+  <div id="orb"></div>
+
+  <!-- Three hills, back to front. viewBox is stretched to fill the width. -->
+  <svg id="hills" viewBox="0 0 1000 300" preserveAspectRatio="none">
+    <path id="hillBack"  d="M0 140 C 200 60, 380 80, 560 130 S 880 70, 1000 110 L 1000 300 L 0 300 Z"/>
+    <path id="hillMid"   d="M0 190 C 160 130, 340 150, 500 190 S 820 140, 1000 180 L 1000 300 L 0 300 Z"/>
+    <path id="hillFront" d="M0 240 C 220 200, 420 230, 620 250 S 880 220, 1000 235 L 1000 300 L 0 300 Z"/>
+  </svg>
+
+  <!-- TEST SLIDER: stands in for the light sensor until the ESP32 is connected. -->
+  <div id="controls">
+    <span>🌙</span>
+    <input id="slider" type="range" min="0" max="100" value="100" aria-label="Light level">
+    <span>☀️</span>
+    <span id="percent">100%</span>
+  </div>
+
+  <script>
+    // ---------- Colours: [night, day] for each part of the scene ----------
+    const COLORS = {
+      skyTop:     ['#0b1033', '#8ec5ec'],  // navy  -> soft blue
+      skyBottom:  ['#3a2a5c', '#ffd3b0'],  // purple -> warm peach
+      hillBack:   ['#1d1a35', '#8cc084'],
+      hillMid:    ['#15132a', '#6aa86a'],
+      hillFront:  ['#0d0c1f', '#4f9150'],
+      orb:        ['#f1eedc', '#ffd36e'],  // pale moon -> golden sun
+      orbGlow:    ['#c9d0ff', '#ffb84a'],
+    };
+
+    // ---------- Helpers to blend two colours ----------
+    function hexToRgb(hex) {
+      const n = parseInt(hex.slice(1), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+
+    // t = 0 gives colour a, t = 1 gives colour b, in between is a mix.
+    function mix(a, b, t) {
+      const ca = hexToRgb(a), cb = hexToRgb(b);
+      const r = Math.round(ca[0] + (cb[0] - ca[0]) * t);
+      const g = Math.round(ca[1] + (cb[1] - ca[1]) * t);
+      const bl = Math.round(ca[2] + (cb[2] - ca[2]) * t);
+      return `rgb(${r}, ${g}, ${bl})`;
+    }
+
+    function pick(name, light) {
+      return mix(COLORS[name][0], COLORS[name][1], light);
+    }
+
+    // ---------- The page elements ----------
+    const sky = document.getElementById('sky');
+    const orb = document.getElementById('orb');
+    const hillBack = document.getElementById('hillBack');
+    const hillMid = document.getElementById('hillMid');
+    const hillFront = document.getElementById('hillFront');
+    const slider = document.getElementById('slider');
+    const percent = document.getElementById('percent');
+
+    // ---------- The one number that controls everything ----------
+    // light: 0 = full night, 1 = full day
+    let targetLight = 1;   // where we want to go (from the slider, later the sensor)
+    let light = 1;         // what is shown right now (eases toward target)
+
+    // Draw the scene for a given light level.
+    function draw(light) {
+      sky.style.background =
+        `linear-gradient(to bottom, ${pick('skyTop', light)}, ${pick('skyBottom', light)})`;
+
+      hillBack.setAttribute('fill', pick('hillBack', light));
+      hillMid.setAttribute('fill', pick('hillMid', light));
+      hillFront.setAttribute('fill', pick('hillFront', light));
+
+      // Sun is bigger and glowier in the day, the moon is softer at night.
+      const glowSize = 30 + light * 50;
+      orb.style.background = pick('orb', light);
+      orb.style.boxShadow = `0 0 ${glowSize}px ${glowSize / 3}px ${pick('orbGlow', light)}`;
+
+      percent.textContent = Math.round(light * 100) + '%';
+    }
+
+    // ---------- Input: the test slider ----------
+    slider.addEventListener('input', () => {
+      targetLight = slider.value / 100;
+    });
+
+    // ---------- Animation loop: ease toward the target so changes fade like a sunset ----------
+    function frame() {
+      light += (targetLight - light) * 0.03;  // smaller number = slower, smoother fade
+      draw(light);
+      requestAnimationFrame(frame);
+    }
+
+    draw(light);
+    frame();
+  </script>
+</body>
+</html>
