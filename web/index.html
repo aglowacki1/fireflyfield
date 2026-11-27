@@ -72,7 +72,7 @@
   <script>
     // ---------- Settings you can tweak ----------
     const FIREFLY_COUNT = 10;
-    const STAR_COUNT = 14;
+    const STAR_COUNT = 40;
     const FADE_SPEED = 0.03;   // smaller = slower, smoother day/night fade
 
     // ---------- The one number that controls everything ----------
@@ -89,22 +89,45 @@
       return min + Math.random() * (max - min);
     }
 
-    // ---------- Stars: scattered in the sky, avoiding the middle where the moon is ----------
+    // ---------- Stars: scattered in the dark sky of the painting ----------
+    // Star positions are stored as a spot ON THE PAINTING (0-1 across, 0-1 down),
+    // not on the screen. The painting gets cropped to fit different screens,
+    // so we convert painting spots to screen spots in placeStars().
+    const ART_WIDTH = 2360, ART_HEIGHT = 1640;   // size of day.png / night.png
+    const SKY_BOTTOM = 0.22;                     // sky is the top 22% of the painting
+    const MOON_LEFT = 0.37, MOON_RIGHT = 0.70, MOON_TOP = 0.10;  // area the moon covers
+
     const stars = [];
     for (let i = 0; i < STAR_COUNT; i++) {
       const img = document.createElement('img');
       img.src = 'images/star.png';
       img.className = 'star';
       img.alt = '';
-
-      let x = rand(4, 96);
-      if (x > 36 && x < 64) x = x < 50 ? x - 28 : x + 28;  // keep stars off the moon
-      img.style.left = x + 'vw';
-      img.style.top = rand(3, 24) + 'vh';
-
       document.body.appendChild(img);
-      stars.push({ el: img, twinkleOffset: rand(0, 6.28) });
+
+      // Pick a random spot in the sky that isn't on the moon.
+      let artX, artY;
+      do {
+        artX = rand(0.02, 0.98);
+        artY = rand(0.02, SKY_BOTTOM);
+      } while (artX > MOON_LEFT && artX < MOON_RIGHT && artY > MOON_TOP);
+
+      stars.push({ el: img, artX, artY, twinkleOffset: rand(0, 6.28) });
     }
+
+    // Work out where each painting spot lands on the current screen.
+    function placeStars() {
+      const screenW = window.innerWidth, screenH = window.innerHeight;
+      const scale = Math.max(screenW / ART_WIDTH, screenH / ART_HEIGHT);  // same as "cover"
+      const shiftX = (screenW - ART_WIDTH * scale) / 2;   // how much is cropped off each side
+      const shiftY = (screenH - ART_HEIGHT * scale) / 2;
+      for (const s of stars) {
+        s.el.style.left = (shiftX + s.artX * ART_WIDTH * scale) + 'px';
+        s.el.style.top  = (shiftY + s.artY * ART_HEIGHT * scale) + 'px';
+      }
+    }
+    placeStars();
+    window.addEventListener('resize', placeStars);  // re-place when the window changes size
 
     // ---------- Fireflies: drift gently around the lower part of the screen ----------
     const fireflies = [];
