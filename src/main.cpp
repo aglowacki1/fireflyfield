@@ -3,10 +3,12 @@
 // ---------- Wiring ----------
 // LDR:    3.3V -> LDR -> GPIO 34 -> 10k -> GND
 // LED:    GPIO 25 -> 220 ohm -> LED long leg, LED short leg -> GND
-// Buzzer: GPIO 26 -> buzzer + leg, other leg -> GND (active buzzer)
+// Buzzer module: S -> GPIO 32, + -> 3.3V, - -> GND
+// (GPIO 26/27 are wired to the camera on the Freenove WROVER board,
+//  and the GPIO 26 breadboard hole was damaged)
 const int LDR_PIN    = 34;
 const int LED_PIN    = 25;
-const int BUZZER_PIN = 26;
+const int BUZZER_PIN = 32;
 
 // ---------- Light thresholds ----------
 // Readings go from 0 (dark) to 4095 (bright).
