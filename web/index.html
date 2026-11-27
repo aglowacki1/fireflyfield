@@ -11,33 +11,28 @@
       height: 100%;
       overflow: hidden;
       font-family: system-ui, sans-serif;
-      background: #0b1033;
+      background: #0e1420;
     }
 
-    /* Sky fills the screen. Its colours are set from JavaScript. */
-    #sky {
+    /* Day and night artwork are stacked on top of each other and fill the screen.
+       "cover" fills the screen and crops the edges on very wide or tall screens. */
+    .scene {
       position: fixed;
       inset: 0;
-    }
-
-    /* Sun / moon: one glowing circle in the upper right. */
-    #orb {
-      position: fixed;
-      top: 12vh;
-      right: 14vw;
-      width: clamp(60px, 16vw, 130px);
-      height: clamp(60px, 16vw, 130px);
-      border-radius: 50%;
-    }
-
-    /* Hills sit along the bottom and stretch to any screen width. */
-    #hills {
-      position: fixed;
-      left: 0;
-      bottom: 0;
       width: 100%;
-      height: 38vh;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
     }
+
+    /* Stars and fireflies are copies of one image each, placed by JavaScript. */
+    .star, .firefly {
+      position: fixed;
+      pointer-events: none;
+      transform: translate(-50%, -50%);  /* position by the centre of the image */
+    }
+    .star    { width: clamp(10px, 1.6vw, 22px); }
+    .firefly { width: clamp(36px, 5vw, 70px); }
 
     /* Small controls in the bottom corner (test slider for now). */
     #controls {
@@ -51,7 +46,7 @@
       max-width: 320px;
       padding: 8px 14px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.15);
+      background: rgba(0, 0, 0, 0.25);
       backdrop-filter: blur(6px);
       color: white;
       font-size: 14px;
@@ -62,15 +57,9 @@
 </head>
 <body>
 
-  <div id="sky"></div>
-  <div id="orb"></div>
-
-  <!-- Three hills, back to front. viewBox is stretched to fill the width. -->
-  <svg id="hills" viewBox="0 0 1000 300" preserveAspectRatio="none">
-    <path id="hillBack"  d="M0 140 C 200 60, 380 80, 560 130 S 880 70, 1000 110 L 1000 300 L 0 300 Z"/>
-    <path id="hillMid"   d="M0 190 C 160 130, 340 150, 500 190 S 820 140, 1000 180 L 1000 300 L 0 300 Z"/>
-    <path id="hillFront" d="M0 240 C 220 200, 420 230, 620 250 S 880 220, 1000 235 L 1000 300 L 0 300 Z"/>
-  </svg>
+  <!-- Your artwork: day underneath, night on top (night fades in as it gets dark). -->
+  <img class="scene" id="day"   src="images/day.png"   alt="">
+  <img class="scene" id="night" src="images/night.png" alt="">
 
   <!-- TEST SLIDER: stands in for the light sensor until the ESP32 is connected. -->
   <div id="controls">
@@ -81,63 +70,87 @@
   </div>
 
   <script>
-    // ---------- Colours: [night, day] for each part of the scene ----------
-    const COLORS = {
-      skyTop:     ['#0b1033', '#8ec5ec'],  // navy  -> soft blue
-      skyBottom:  ['#3a2a5c', '#ffd3b0'],  // purple -> warm peach
-      hillBack:   ['#1d1a35', '#8cc084'],
-      hillMid:    ['#15132a', '#6aa86a'],
-      hillFront:  ['#0d0c1f', '#4f9150'],
-      orb:        ['#f1eedc', '#ffd36e'],  // pale moon -> golden sun
-      orbGlow:    ['#c9d0ff', '#ffb84a'],
-    };
-
-    // ---------- Helpers to blend two colours ----------
-    function hexToRgb(hex) {
-      const n = parseInt(hex.slice(1), 16);
-      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-    }
-
-    // t = 0 gives colour a, t = 1 gives colour b, in between is a mix.
-    function mix(a, b, t) {
-      const ca = hexToRgb(a), cb = hexToRgb(b);
-      const r = Math.round(ca[0] + (cb[0] - ca[0]) * t);
-      const g = Math.round(ca[1] + (cb[1] - ca[1]) * t);
-      const bl = Math.round(ca[2] + (cb[2] - ca[2]) * t);
-      return `rgb(${r}, ${g}, ${bl})`;
-    }
-
-    function pick(name, light) {
-      return mix(COLORS[name][0], COLORS[name][1], light);
-    }
-
-    // ---------- The page elements ----------
-    const sky = document.getElementById('sky');
-    const orb = document.getElementById('orb');
-    const hillBack = document.getElementById('hillBack');
-    const hillMid = document.getElementById('hillMid');
-    const hillFront = document.getElementById('hillFront');
-    const slider = document.getElementById('slider');
-    const percent = document.getElementById('percent');
+    // ---------- Settings you can tweak ----------
+    const FIREFLY_COUNT = 10;
+    const STAR_COUNT = 14;
+    const FADE_SPEED = 0.03;   // smaller = slower, smoother day/night fade
 
     // ---------- The one number that controls everything ----------
     // light: 0 = full night, 1 = full day
     let targetLight = 1;   // where we want to go (from the slider, later the sensor)
     let light = 1;         // what is shown right now (eases toward target)
 
-    // Draw the scene for a given light level.
-    function draw(light) {
-      sky.style.background =
-        `linear-gradient(to bottom, ${pick('skyTop', light)}, ${pick('skyBottom', light)})`;
+    const night = document.getElementById('night');
+    const slider = document.getElementById('slider');
+    const percent = document.getElementById('percent');
 
-      hillBack.setAttribute('fill', pick('hillBack', light));
-      hillMid.setAttribute('fill', pick('hillMid', light));
-      hillFront.setAttribute('fill', pick('hillFront', light));
+    // Random number between min and max.
+    function rand(min, max) {
+      return min + Math.random() * (max - min);
+    }
 
-      // Sun is bigger and glowier in the day, the moon is softer at night.
-      const glowSize = 30 + light * 50;
-      orb.style.background = pick('orb', light);
-      orb.style.boxShadow = `0 0 ${glowSize}px ${glowSize / 3}px ${pick('orbGlow', light)}`;
+    // ---------- Stars: scattered in the sky, avoiding the middle where the moon is ----------
+    const stars = [];
+    for (let i = 0; i < STAR_COUNT; i++) {
+      const img = document.createElement('img');
+      img.src = 'images/star.png';
+      img.className = 'star';
+      img.alt = '';
+
+      let x = rand(4, 96);
+      if (x > 36 && x < 64) x = x < 50 ? x - 28 : x + 28;  // keep stars off the moon
+      img.style.left = x + 'vw';
+      img.style.top = rand(3, 24) + 'vh';
+
+      document.body.appendChild(img);
+      stars.push({ el: img, twinkleOffset: rand(0, 6.28) });
+    }
+
+    // ---------- Fireflies: drift gently around the lower part of the screen ----------
+    const fireflies = [];
+    for (let i = 0; i < FIREFLY_COUNT; i++) {
+      const img = document.createElement('img');
+      img.src = 'images/firefly.png';
+      img.className = 'firefly';
+      img.alt = '';
+      document.body.appendChild(img);
+
+      fireflies.push({
+        el: img,
+        homeX: rand(8, 92),        // the spot each firefly drifts around (in % of screen)
+        homeY: rand(45, 88),
+        wanderX: rand(3, 8),       // how far it drifts
+        wanderY: rand(2, 5),
+        speed: rand(0.15, 0.35),   // how fast it drifts
+        offset: rand(0, 6.28),     // so they don't all move together
+      });
+    }
+
+    // ---------- Draw the scene for the current light level ----------
+    function draw(time) {
+      const dark = 1 - light;      // 0 = day, 1 = night
+      const t = time / 1000;       // seconds
+
+      // Night picture fades in as it gets dark.
+      night.style.opacity = dark;
+
+      // Stars only appear once it's getting dark, and twinkle softly.
+      const starLevel = Math.max(0, (dark - 0.3) / 0.7);
+      for (const s of stars) {
+        const twinkle = 0.75 + 0.25 * Math.sin(t * 1.5 + s.twinkleOffset);
+        s.el.style.opacity = starLevel * twinkle;
+      }
+
+      // Fireflies drift slowly and glow more at night, with a soft "breathing" pulse.
+      for (const f of fireflies) {
+        const x = f.homeX + Math.sin(t * f.speed + f.offset) * f.wanderX;
+        const y = f.homeY + Math.cos(t * f.speed * 0.8 + f.offset) * f.wanderY;
+        f.el.style.left = x + 'vw';
+        f.el.style.top = y + 'vh';
+
+        const breathe = 0.7 + 0.3 * Math.sin(t * 1.2 + f.offset);
+        f.el.style.opacity = (0.1 + 0.9 * dark) * breathe;  // barely visible in the day
+      }
 
       percent.textContent = Math.round(light * 100) + '%';
     }
@@ -148,14 +161,12 @@
     });
 
     // ---------- Animation loop: ease toward the target so changes fade like a sunset ----------
-    function frame() {
-      light += (targetLight - light) * 0.03;  // smaller number = slower, smoother fade
-      draw(light);
+    function frame(time) {
+      light += (targetLight - light) * FADE_SPEED;
+      draw(time);
       requestAnimationFrame(frame);
     }
-
-    draw(light);
-    frame();
+    requestAnimationFrame(frame);
   </script>
 </body>
 </html>
