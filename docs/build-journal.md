@@ -28,8 +28,10 @@
 - Tested each part separately:
   - Touching the GPIO 34 wire to the red rail read 4095, so the pin and the rail work.
   - Putting a jumper wire in the LDR's place read 4095, so the 10kΩ, the junction and ground all work.
-  - The LDR in the same spot still read 0, even when pressing its legs.
-- **Finding:** the LDR had failed, most likely from bending its legs too many times. **Need a replacement.**
+  - The LDR in the same spot still read 0, even when pressing its legs. At first I thought it was broken.
+  - Held the LDR in female jumper sockets instead of breadboard holes and shone a phone flashlight on it: it read 1000–2300, dropping back to 0 without the flashlight.
+- **Finding:** the LDR was fine. My room at night was too dim. In dim light the LDR's resistance is so high that the voltage at GPIO 34 is too small for the ESP32 to measure, so it reads 0. My DARK/BRIGHT thresholds need to match the lighting where I present.
+- **Finding:** the LDR's legs were bent so much they didn't grip the breadboard well. Female jumper sockets hold them better, which will also help when I move it into the firefly jar.
 
 ### LED
 - **Problem:** the red LED stopped lighting.
@@ -51,6 +53,6 @@
 | Buzzer module (S leg) | GPIO 32 |
 
 ## Next steps
-- Replace the LDR and record the real DARK and BRIGHT readings.
+- Record real DARK and BRIGHT readings in proper room light (and again in the presentation room).
 - Connect the web page to the sensor with Web Serial.
 - Make the page chirp the buzzer when the scene reaches night.
