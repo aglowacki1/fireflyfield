@@ -1,0 +1,56 @@
+# Firefly Field: Build Journal
+
+## 2026-11-12: Light sensor working
+
+- Wired the LDR as a voltage divider: 3.3V → LDR → GPIO 34 → 10kΩ → GND.
+- Wrote ESP32 code that reads GPIO 34 and sends the reading over USB serial 5 times a second.
+- Readings go from 0 (dark) to 4095 (bright). My room read about 3650.
+
+## 2026-11-26: Repo, page, and artwork
+
+- Set up the git repo and pushed it to GitHub.
+- Built the first version of the web page: sky, hills and sun/moon blending from day to night, driven by a test slider.
+- Painted my own day and night scenes, a firefly and a star in ibisPaint X. Re-exported day and night at the same size (2360 × 1640) so they line up exactly.
+- Rebuilt the page around my artwork: the night painting fades in over the day painting, fireflies drift and glow more at night, stars fade in and twinkle.
+- **Finding:** stars landed on the grass on wide screens, because the painting gets cropped to fit. Fixed by placing stars by their position on the painting instead of on the screen.
+- Added the LED (fades brighter as the room gets darker) and the buzzer (chirps when it receives a "C" over serial).
+
+## 2026-11-27: Debugging the buzzer, LDR and LED
+
+### Buzzer
+- **Finding:** the buzzer made no sound on GPIO 26. The breadboard hole for that pin looked damaged, so the pin wasn't connecting.
+- **Finding:** my board is a Freenove ESP32-WROVER with a camera. GPIO 26 and 27 are wired to the camera, so I moved the buzzer to **GPIO 32**.
+- **Finding:** the buzzer module was still silent because its **+ and − wires were on the wrong legs**. After swapping them it worked. It is an active, high-trigger module.
+- **Finding:** "pin 32" is the ESP32's name for the pin. On my breadboard it sits in **column 14**. I was confusing breadboard numbers with pin names.
+
+### Light sensor (LDR)
+- **Problem:** the reading was stuck at 0.
+- Tested each part separately:
+  - Touching the GPIO 34 wire to the red rail read 4095, so the pin and the rail work.
+  - Putting a jumper wire in the LDR's place read 4095, so the 10kΩ, the junction and ground all work.
+  - The LDR in the same spot still read 0, even when pressing its legs.
+- **Finding:** the LDR had failed, most likely from bending its legs too many times. **Need a replacement.**
+
+### LED
+- **Problem:** the red LED stopped lighting.
+- Used the GPIO 34 wire as a voltage probe:
+  - The resistor's input read about 3000–3600, so GPIO 25 was on.
+  - The LED's long leg read the same, so no current was flowing through the LED.
+  - The LED's short leg read 0, so it was really connected to ground.
+- **Finding:** the red LED was dead. I swapped in an RGB LED (common cathode: longest leg to GND) and it works.
+
+### Uploading
+- **Finding:** uploads failed with "Failed to connect to ESP32". Holding the **BOOT** button during upload fixed it. A wire had probably ended up in the EN pin's column.
+
+## Current pins
+
+| Part | Pin |
+|---|---|
+| LDR (light sensor) | GPIO 34 |
+| LED (RGB, one colour) | GPIO 25, through 220Ω |
+| Buzzer module (S leg) | GPIO 32 |
+
+## Next steps
+- Replace the LDR and record the real DARK and BRIGHT readings.
+- Connect the web page to the sensor with Web Serial.
+- Make the page chirp the buzzer when the scene reaches night.
