@@ -44,6 +44,33 @@
 ### Uploading
 - **Finding:** uploads failed with "Failed to connect to ESP32". Holding the **BOOT** button during upload fixed it. A wire had probably ended up in the EN pin's column.
 
+## 2026-11-29: Real light readings and self-calibration
+
+### Firefly jar
+- Frosted the outside of the jar with frosting spray, in several light coats, so the LED will glow softly through it. Left the lid clear for the LDR.
+
+### Light readings
+- Took the board outside on a cloudy midday to measure real numbers:
+  - Uncovered: about **1150–1500**.
+  - Covered with my hand: about **1–50**.
+- **Finding:** the reading depends a lot on where I am. My room at night read 0, cloudy outdoors reads about 1500, and a bright room could read 2000–3000+. Fixed DARK and BRIGHT numbers would only work in one place, and I don't know which room I'll present in.
+
+### Self-calibration
+- Changed the code so the board learns the room by itself when it powers on:
+  - **BRIGHT** = the average reading over the first 3 seconds (the LDR must be uncovered).
+  - **DARK** = 15% of BRIGHT.
+  - BRIGHT never goes below 300, in case it powers on in a dark room.
+  - If the room gets brighter later, BRIGHT goes up to match.
+- Today it printed `calibrated bright=1186 dark=177`. My covered reading (1–50) is well below 177, so covering it counts as night.
+- The board now sends two numbers, e.g. `1200,92`: the raw reading and a light level from 0 (night) to 100 (full room light).
+- **Finding:** BRIGHT only goes up, never down, until the board restarts. If someone shines a flashlight on it, the room looks darker afterwards. Fix: unplug it or press EN with the LDR uncovered.
+- **Finding:** opening the Serial Monitor restarts the board, so it re-calibrates every time.
+
+### RGB LED wiring
+- Longest leg (common, GND) in the blue rail.
+- One colour leg in row 23, with the 220Ω resistor connecting it to GPIO 25.
+- The other two colour legs are unused, each in its own empty row. Whichever leg is in row 23 sets the colour.
+
 ## Current pins
 
 | Part | Pin |
@@ -53,6 +80,7 @@
 | Buzzer module (S leg) | GPIO 32 |
 
 ## Next steps
-- Record real DARK and BRIGHT readings in proper room light (and again in the presentation room).
 - Connect the web page to the sensor with Web Serial.
 - Make the page chirp the buzzer when the scene reaches night.
+- Add error states to the page (no board, unplugged, unsupported browser).
+- Put the electronics into the firefly jar.
