@@ -51,8 +51,44 @@
       color: white;
       font-size: 14px;
     }
-    #controls input { flex: 1; }
-    #percent { width: 3.5em; text-align: right; }
+    #controls input { flex: 1; min-width: 0; }
+    #sliderBox { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+    #connect {
+      border: none;
+      border-radius: 999px;
+      padding: 6px 12px;
+      background: rgba(255, 255, 255, 0.85);
+      color: #1b2333;
+      font: inherit;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    #connect:disabled { background: rgba(255, 255, 255, 0.3); color: white; cursor: default; }
+    /* When the sensor is connected, the test slider is hidden. */
+    #controls.live #sliderBox { display: none; }
+
+    /* Status message at the top: connection info and errors. */
+    #status {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: calc(100% - 32px);
+      box-sizing: border-box;
+      padding: 8px 16px;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(6px);
+      color: white;
+      font-size: 14px;
+      text-align: center;
+      transition: opacity 0.6s;
+    }
+    #status.error { background: rgba(120, 30, 30, 0.75); }
+    #status.ok    { background: rgba(30, 90, 50, 0.6); }
+    #status.gone  { opacity: 0; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
@@ -61,12 +97,17 @@
   <img class="scene" id="day"   src="images/day.png"   alt="">
   <img class="scene" id="night" src="images/night.png" alt="">
 
-  <!-- TEST SLIDER: stands in for the light sensor until the ESP32 is connected. -->
+  <!-- Status message (connection info and errors). -->
+  <div id="status" hidden></div>
+
+  <!-- Connect button, plus a test slider for when the ESP32 isn't connected. -->
   <div id="controls">
-    <span>🌙</span>
-    <input id="slider" type="range" min="0" max="100" value="100" aria-label="Light level">
-    <span>☀️</span>
-    <span id="percent">100%</span>
+    <button id="connect">Connect sensor</button>
+    <div id="sliderBox">
+      <span>🌙</span>
+      <input id="slider" type="range" min="0" max="100" value="100" aria-label="Light level">
+      <span>☀️</span>
+    </div>
   </div>
 
   <script>
@@ -80,9 +121,17 @@
     let targetLight = 1;   // where we want to go (from the slider, later the sensor)
     let light = 1;         // what is shown right now (eases toward target)
 
+    // Nightfall: the page tells the ESP32 to chirp when the scene reaches night.
+    const NIGHT_BELOW = 0.10;  // scene at or below 10% light = night -> chirp
+    const DAY_ABOVE   = 0.30;  // must get back above 30% before it can chirp again
+    let isNight = false;
+    let flash = 0;             // fireflies flash brighter when they chirp, then fade
+
     const night = document.getElementById('night');
     const slider = document.getElementById('slider');
-    const percent = document.getElementById('percent');
+    const controls = document.getElementById('controls');
+    const connectBtn = document.getElementById('connect');
+    const statusEl = document.getElementById('status');
 
     // Random number between min and max.
     function rand(min, max) {
@@ -172,20 +221,152 @@
         f.el.style.top = y + 'vh';
 
         const breathe = 0.7 + 0.3 * Math.sin(t * 1.2 + f.offset);
-        f.el.style.opacity = (0.1 + 0.9 * dark) * breathe;  // barely visible in the day
+        // barely visible in the day; flash brighter right after a chirp
+        f.el.style.opacity = Math.min(1, (0.1 + 0.9 * dark) * breathe + flash);
       }
-
-      percent.textContent = Math.round(light * 100) + '%';
     }
 
-    // ---------- Input: the test slider ----------
+    // ---------- Status message ----------
+    // kind: 'info', 'ok' (fades away by itself) or 'error' (stays until fixed)
+    let statusTimer;
+    function setStatus(text, kind = 'info') {
+      clearTimeout(statusTimer);
+      statusEl.textContent = text;
+      statusEl.className = kind;
+      statusEl.hidden = false;
+      if (kind === 'ok') {
+        statusTimer = setTimeout(() => statusEl.classList.add('gone'), 4000);
+      }
+    }
+
+    // ---------- Input 1: the test slider (when no sensor is connected) ----------
     slider.addEventListener('input', () => {
       targetLight = slider.value / 100;
     });
 
+    // ---------- Input 2: the ESP32 light sensor over USB (Web Serial) ----------
+    // The ESP32 sends lines like "1200,92": raw reading, light level 0-100.
+    // The page sends "C" back to make the buzzer chirp.
+    let port = null, writer = null, reader = null;
+    let connected = false;
+    let gotData = false;
+    let lastDataTime = 0;
+    const encoder = new TextEncoder();
+
+    // ERROR: browser can't talk to USB (Safari, Firefox, phones).
+    if (!('serial' in navigator)) {
+      connectBtn.hidden = true;
+      setStatus('To use the light sensor, open this page in Chrome or Edge on a computer. Using the slider for now.', 'error');
+    }
+
+    connectBtn.addEventListener('click', connect);
+
+    async function connect() {
+      // ERROR: user closed the port picker without choosing a board.
+      try {
+        port = await navigator.serial.requestPort();
+      } catch {
+        setStatus('No board chosen. Press Connect sensor and pick the USB serial port.', 'error');
+        return;
+      }
+
+      // ERROR: the port is busy (usually the VS Code Serial Monitor is still open).
+      try {
+        await port.open({ baudRate: 115200 });
+      } catch {
+        setStatus('Could not open the board. Close the Serial Monitor in VS Code, then try again.', 'error');
+        return;
+      }
+
+      connected = true;
+      gotData = false;
+      lastDataTime = performance.now();
+      writer = port.writable.getWriter();
+      controls.classList.add('live');
+      connectBtn.disabled = true;
+      connectBtn.textContent = '● Sensor connected';
+      setStatus('Connected! Learning the room light, keep the sensor uncovered…');
+      readLoop();
+    }
+
+    async function readLoop() {
+      const decoder = new TextDecoderStream();
+      port.readable.pipeTo(decoder.writable).catch(() => {});
+      reader = decoder.readable.getReader();
+      let buffer = '';
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += value;
+          const lines = buffer.split('\n');
+          buffer = lines.pop();            // keep any half-finished line for next time
+          for (const line of lines) handleLine(line.trim());
+        }
+      } catch {
+        // reading fails when the cable is pulled out
+      }
+      // ERROR: board unplugged / connection lost.
+      lostConnection('The sensor was unplugged. Plug the USB cable back in and press Connect sensor.');
+    }
+
+    function handleLine(line) {
+      const parts = line.split(',');
+      if (parts.length !== 2) return;      // ignore start-up messages and garbled lines
+      const level = Number(parts[1]);
+      if (!Number.isFinite(level)) return;
+
+      lastDataTime = performance.now();
+      if (!gotData || statusEl.classList.contains('error')) {
+        gotData = true;
+        setStatus('Ready! Cover the sensor to bring on the night.', 'ok');
+      }
+      targetLight = Math.min(Math.max(level / 100, 0), 1);
+    }
+
+    async function lostConnection(message) {
+      if (!connected) return;
+      connected = false;
+      try { reader && await reader.cancel(); } catch {}
+      try { writer && writer.releaseLock(); } catch {}
+      try { await port.close(); } catch {}
+      writer = reader = port = null;
+      controls.classList.remove('live');
+      connectBtn.disabled = false;
+      connectBtn.textContent = 'Connect sensor';
+      targetLight = slider.value / 100;    // go back to the slider
+      setStatus(message, 'error');
+    }
+
+    // ERROR: connected, but no readings arriving (board frozen, wiring, wrong code).
+    setInterval(() => {
+      if (connected && performance.now() - lastDataTime > 5000) {
+        setStatus('Connected, but no light readings are coming in. Press the EN button on the board, or check the USB cable.', 'error');
+      }
+    }, 1000);
+
+    // ---------- Output: chirp the buzzer when night falls ----------
+    function chirp() {
+      flash = 1;                           // fireflies flash on the page too
+      if (!writer) return;                 // no board: page-only flash
+      writer.write(encoder.encode('C')).catch(() => {});
+      setTimeout(() => writer && writer.write(encoder.encode('C')).catch(() => {}), 250);  // two chirps
+    }
+
+    function checkNightfall() {
+      if (!isNight && light <= NIGHT_BELOW) {
+        isNight = true;
+        chirp();
+      } else if (isNight && light >= DAY_ABOVE) {
+        isNight = false;
+      }
+    }
+
     // ---------- Animation loop: ease toward the target so changes fade like a sunset ----------
     function frame(time) {
       light += (targetLight - light) * FADE_SPEED;
+      flash *= 0.96;                       // firefly flash fades out
+      checkNightfall();
       draw(time);
       requestAnimationFrame(frame);
     }

@@ -71,6 +71,17 @@
 - One colour leg in row 23, with the 220Ω resistor connecting it to GPIO 25.
 - The other two colour legs are unused, each in its own empty row. Whichever leg is in row 23 sets the colour.
 
+### Web page connected to the sensor
+- Added a **Connect sensor** button that uses Web Serial (Chrome or Edge, over USB). When it's connected, the light level (0–100) drives the day/night fade and the test slider hides.
+- **The page triggers the buzzer:** when the scene fades to night (10% light or less), the page sends "C" twice and the buzzer chirps twice. The fireflies flash brighter at the same moment. The light has to come back above 30% before it can chirp again, so it doesn't chirp over and over around the edge.
+- Added error messages, each with its own fix:
+  1. Browser can't use USB (Safari, Firefox, phones): use Chrome or Edge, and the slider still works.
+  2. No board chosen in the port picker.
+  3. Port busy: close the VS Code Serial Monitor first.
+  4. Sensor unplugged: the page goes back to the slider.
+  5. Connected, but no readings for 5 seconds: press EN or check the cable.
+- Tested it: covering the LDR fades the scene to night, the fireflies flash, the buzzer chirps and the LED glows. Uncovering it brings the day back.
+
 ## Current pins
 
 | Part | Pin |
@@ -80,7 +91,5 @@
 | Buzzer module (S leg) | GPIO 32 |
 
 ## Next steps
-- Connect the web page to the sensor with Web Serial.
-- Make the page chirp the buzzer when the scene reaches night.
-- Add error states to the page (no board, unplugged, unsupported browser).
 - Put the electronics into the firefly jar.
+- FigJam flow (including the 5 error paths), Figma screens and pseudocode.
