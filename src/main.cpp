@@ -1,14 +1,32 @@
 #include <Arduino.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <LittleFS.h>
 
 // ---------- Wiring ----------
 // LDR:    3.3V -> LDR -> GPIO 34 -> 10k -> GND
-// LED:    GPIO 25 -> 220 ohm -> LED long leg, LED short leg -> GND
+// RGB LED (common cathode, longest leg -> GND), red + green = firefly yellow:
+//   GPIO 25 -> 220 ohm -> red leg
+//   GPIO 33 -> 220 ohm -> green leg
 // Buzzer module: S -> GPIO 32, + -> 3.3V, - -> GND
 // (GPIO 26/27 are wired to the camera on the Freenove WROVER board,
 //  and the GPIO 26 breadboard hole was damaged)
 const int LDR_PIN    = 34;
-const int LED_PIN    = 25;
+const int RED_PIN    = 25;
+const int GREEN_PIN  = 33;
 const int BUZZER_PIN = 32;
+
+// ---------- Firefly colour ----------
+// How much of each colour to mix in (0.0 = off, 1.0 = full).
+// Too orange? Lower RED_AMOUNT. Too green? Lower GREEN_AMOUNT.
+const float RED_AMOUNT   = 1.0;
+const float GREEN_AMOUNT = 0.12;  // eyes are very sensitive to green, so only a little
+
+// ---------- WiFi ----------
+// The jar makes its own WiFi network. Join it, then open http://192.168.4.1
+const char* WIFI_NAME     = "FireflyField";
+const char* WIFI_PASSWORD = "fireflies";   // must be at least 8 characters
+WebServer server(80);
 
 // ---------- Light thresholds (self-calibrating) ----------
 // Readings go from 0 (dark) to 4095 (bright), but they depend on the room.
@@ -26,9 +44,11 @@ int bright = MIN_BRIGHT;
 int dark   = MIN_BRIGHT * DARK_FRACTION;
 
 // ---------- Timing ----------
-const unsigned long SEND_EVERY_MS = 200;  // send a reading to the page 5x per second
+const unsigned long SEND_EVERY_MS = 200;  // send a reading over USB 5x per second
 const unsigned long CHIRP_MS      = 80;   // how long one chirp lasts
 
+int reading = 0;                   // latest raw reading (0-4095)
+int light = 100;                   // latest light level (0 = night, 100 = room light)
 float ledLevel = 0;                // smoothed LED brightness (0-255)
 unsigned long lastSend = 0;
 unsigned long chirpStart = 0;
@@ -52,17 +72,80 @@ void calibrate() {
   Serial.println(dark);
 }
 
+void startChirp() {
+  digitalWrite(BUZZER_PIN, HIGH);
+  chirpStart = millis();
+  chirping = true;
+}
+
+// Lets a page opened from somewhere else (like Live Server) talk to the jar.
+void allowOtherPages() {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Cache-Control", "no-store");
+}
+
+// ---------- Web pages the jar answers ----------
+void setupWebServer() {
+  // The Firefly Field page itself.
+  server.on("/", []() {
+    File page = LittleFS.open("/index.html", "r");
+    if (!page) {
+      server.send(500, "text/plain",
+                  "The page files aren't on the jar yet. Run 'Upload Filesystem Image' in PlatformIO.");
+      return;
+    }
+    server.streamFile(page, "text/html");
+    page.close();
+  });
+
+  // The artwork (kept in the browser for a day so it only downloads once).
+  server.serveStatic("/images", LittleFS, "/images", "max-age=86400");
+
+  // The page asks for the light 5x per second: answers "reading,light", e.g. "1200,92".
+  server.on("/light", []() {
+    allowOtherPages();
+    server.send(200, "text/plain", String(reading) + "," + String(light));
+  });
+
+  // The page asks for a chirp when night falls.
+  server.on("/chirp", []() {
+    allowOtherPages();
+    startChirp();
+    server.send(200, "text/plain", "ok");
+  });
+
+  server.onNotFound([]() {
+    server.send(404, "text/plain", "Not found");
+  });
+
+  server.begin();
+}
+
 void setup() {
   Serial.begin(115200);
-  pinMode(LED_PIN, OUTPUT);
+  pinMode(RED_PIN, OUTPUT);
+  pinMode(GREEN_PIN, OUTPUT);
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
+
   calibrate();
+
+  if (!LittleFS.begin()) {
+    Serial.println("error: could not open the page files");
+  }
+
+  WiFi.softAP(WIFI_NAME, WIFI_PASSWORD);
+  Serial.print("WiFi ready: join ");
+  Serial.print(WIFI_NAME);
+  Serial.print(", then open http://");
+  Serial.println(WiFi.softAPIP());
+
+  setupWebServer();
 }
 
 void loop() {
   unsigned long now = millis();
-  int reading = analogRead(LDR_PIN);
+  reading = analogRead(LDR_PIN);
 
   // If the room is brighter than what we learned, raise BRIGHT to match.
   if (reading > bright) {
@@ -71,15 +154,19 @@ void loop() {
   }
 
   // light: 0 = night (at or below DARK), 100 = full room light (BRIGHT)
-  int light = map(reading, dark, bright, 0, 100);
+  light = map(reading, dark, bright, 0, 100);
   light = constrain(light, 0, 100);
 
   // 1. LED: darker room = brighter LED.
   int target = map(light, 0, 100, 255, 0);
   ledLevel += (target - ledLevel) * 0.05;  // ease toward target so it fades smoothly
-  analogWrite(LED_PIN, (int)ledLevel);
+  analogWrite(RED_PIN,   (int)(ledLevel * RED_AMOUNT));
+  analogWrite(GREEN_PIN, (int)(ledLevel * GREEN_AMOUNT));
 
-  // 2. Send to the page: "reading,light" e.g. "1480,97"
+  // 2. Answer the page over WiFi.
+  server.handleClient();
+
+  // 3. Also send over USB (backup): "reading,light" e.g. "1480,97"
   if (now - lastSend >= SEND_EVERY_MS) {
     lastSend = now;
     Serial.print(reading);
@@ -87,21 +174,19 @@ void loop() {
     Serial.println(light);
   }
 
-  // 3. Listen for the page: "C" means chirp.
+  // 4. Listen over USB too: "C" means chirp.
   while (Serial.available() > 0) {
     char c = Serial.read();
     if (c == 'C' || c == 'c') {
-      digitalWrite(BUZZER_PIN, HIGH);
-      chirpStart = now;
-      chirping = true;
+      startChirp();
     }
   }
 
   // Turn the buzzer off once the chirp is done.
-  if (chirping && now - chirpStart >= CHIRP_MS) {
+  if (chirping && millis() - chirpStart >= CHIRP_MS) {
     digitalWrite(BUZZER_PIN, LOW);
     chirping = false;
   }
 
-  delay(10);
+  delay(5);
 }

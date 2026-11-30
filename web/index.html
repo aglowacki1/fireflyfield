@@ -94,8 +94,8 @@
 <body>
 
   <!-- Your artwork: day underneath, night on top (night fades in as it gets dark). -->
-  <img class="scene" id="day"   src="images/day.png"   alt="">
-  <img class="scene" id="night" src="images/night.png" alt="">
+  <img class="scene" id="day"   src="images/day.jpg"   alt="">
+  <img class="scene" id="night" src="images/night.jpg" alt="">
 
   <!-- Status message (connection info and errors). -->
   <div id="status" hidden></div>
@@ -244,7 +244,54 @@
       targetLight = slider.value / 100;
     });
 
-    // ---------- Input 2: the ESP32 light sensor over USB (Web Serial) ----------
+    // ---------- Input 2: the jar over WiFi ----------
+    // The jar makes its own WiFi network ("FireflyField") at 192.168.4.1.
+    // The page asks it for the light 5 times a second. No button needed.
+    const JAR_ADDRESS = '192.168.4.1';
+    const onJar = location.hostname === JAR_ADDRESS;   // page was opened from the jar itself
+    const JAR_URL = onJar ? '' : 'http://' + JAR_ADDRESS;
+    let wifiConnected = false;
+
+    async function pollJar() {
+      if (!connected) {                    // skip while USB is being used instead
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 1500);   // give up after 1.5 s
+        try {
+          const res = await fetch(JAR_URL + '/light', { signal: controller.signal, cache: 'no-store' });
+          const level = Number((await res.text()).split(',')[1]);
+          if (!res.ok || !Number.isFinite(level)) throw new Error('bad answer');
+
+          if (!wifiConnected) {
+            wifiConnected = true;
+            controls.classList.add('live');
+            connectBtn.hidden = true;
+            setStatus('Connected to the jar by WiFi! Cover the sensor to bring on the night.', 'ok');
+          }
+          targetLight = Math.min(Math.max(level / 100, 0), 1);
+        } catch {
+          if (wifiConnected) {
+            // ERROR: was connected, now the jar isn't answering.
+            wifiConnected = false;
+            controls.classList.remove('live');
+            connectBtn.hidden = !('serial' in navigator);
+            targetLight = slider.value / 100;    // go back to the slider
+            setStatus("Lost the jar's WiFi. Check the jar is switched on (battery charged) and you're still on the FireflyField WiFi.", 'error');
+          } else if (onJar) {
+            // ERROR: page opened from the jar, but the jar isn't answering.
+            setStatus("Can't reach the jar. Check it's switched on and you're on the FireflyField WiFi.", 'error');
+          }
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      setTimeout(pollJar, wifiConnected ? 200 : 2000);   // fast when connected, slow while searching
+    }
+
+    function sendJarChirp() {
+      fetch(JAR_URL + '/chirp', { cache: 'no-store' }).catch(() => {});
+    }
+
+    // ---------- Input 3 (backup): the ESP32 over USB (Web Serial) ----------
     // The ESP32 sends lines like "1200,92": raw reading, light level 0-100.
     // The page sends "C" back to make the buzzer chirp.
     let port = null, writer = null, reader = null;
@@ -253,10 +300,13 @@
     let lastDataTime = 0;
     const encoder = new TextEncoder();
 
-    // ERROR: browser can't talk to USB (Safari, Firefox, phones).
+    // USB only works in Chrome or Edge on a computer, and not on the page served by the jar.
     if (!('serial' in navigator)) {
       connectBtn.hidden = true;
-      setStatus('To use the light sensor, open this page in Chrome or Edge on a computer. Using the slider for now.', 'error');
+      // ERROR: no USB in this browser, and not opened from the jar.
+      if (!onJar) {
+        setStatus('To use the light sensor, join the FireflyField WiFi and open 192.168.4.1 (or use Chrome or Edge with a USB cable). Using the slider for now.', 'error');
+      }
     }
 
     connectBtn.addEventListener('click', connect);
@@ -279,6 +329,7 @@
       }
 
       connected = true;
+      wifiConnected = false;               // USB takes over from WiFi
       gotData = false;
       lastDataTime = performance.now();
       writer = port.writable.getWriter();
@@ -348,9 +399,13 @@
     // ---------- Output: chirp the buzzer when night falls ----------
     function chirp() {
       flash = 1;                           // fireflies flash on the page too
-      if (!writer) return;                 // no board: page-only flash
-      writer.write(encoder.encode('C')).catch(() => {});
-      setTimeout(() => writer && writer.write(encoder.encode('C')).catch(() => {}), 250);  // two chirps
+      if (writer) {                        // USB
+        writer.write(encoder.encode('C')).catch(() => {});
+        setTimeout(() => writer && writer.write(encoder.encode('C')).catch(() => {}), 250);  // two chirps
+      } else if (wifiConnected) {          // WiFi
+        sendJarChirp();
+        setTimeout(sendJarChirp, 250);
+      }                                    // no board: page-only flash
     }
 
     function checkNightfall() {
@@ -371,6 +426,7 @@
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
+    pollJar();   // start looking for the jar on WiFi
   </script>
 </body>
 </html>
