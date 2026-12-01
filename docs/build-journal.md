@@ -113,6 +113,21 @@
 - Tape under the lid so the LED's glow can't reach the LDR.
 - I need longer male-to-female wires for the LDR to reach the lid.
 
+### Cricket song
+- Fireflies are silent: they talk with light, not sound. What you'd hear in a firefly field at night is crickets, so I changed the buzzer from two beeps into a cricket song.
+- The buzzer can't change pitch (it's an active buzzer), but it can change rhythm. One song = 3 trills, and each trill = 4 tiny clicks (15 ms on, 25 ms off) close together, which blurs into a "tr-r-r-rt". There's a 300 ms pause between trills.
+- The page sends one signal at nightfall and the ESP32 plays the whole song. It plays once per nightfall, not all night, so it doesn't get annoying during a presentation.
+
+### FigJam flow
+- Made the flow in FigJam, from switching the jar on to every response, with both ways of connecting (WiFi and the USB backup).
+- 7 error states, each with its own path back to where you try again: can't reach the jar, lost the jar's WiFi, browser can't use USB, no board chosen, port busy, cable unplugged, and no readings for 5 seconds.
+- **Finding:** I wrote the flow as Mermaid code and imported it with a FigJam plugin (Mermaid-to-Flow). The plugin dropped every second arrow in chained lines, so I had to add the loop-back arrows by hand.
+
+### Power bank and longer wires
+- Ran the jar from a power bank with no laptop. It learned the room light, started the WiFi, and the page and cricket song worked from my phone.
+- **Finding:** the jar is tall, so one jumper wire per LDR leg doesn't reach the lid. Chaining two male-to-female wires per leg works. Each joint is taped so it can't pull apart.
+- Moved the LED onto male-to-female wires so it can sit in the moss: red leg to row 23, longest leg to the blue rail, green leg on the resistor jumper to pin 33, and the blue leg taped off.
+
 ## Current pins
 
 | Part | Pin |
@@ -124,7 +139,6 @@
 | Buzzer module (S leg) | GPIO 32 |
 
 ## Next steps
-- Get longer male-to-female wires for the LDR and put the electronics into the jar.
+- Put the electronics into the jar and test it there (light leaks, sound through the moss, wires when opening the lid).
 - Thin the frost on the front panel so the LED shines brighter.
-- Test running from a power bank with no USB cable.
-- FigJam flow (including the error paths), Figma screens and pseudocode.
+- Figma screens (idle, responding, error; one at phone width) and pseudocode.

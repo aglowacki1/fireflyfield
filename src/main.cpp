@@ -45,14 +45,24 @@ int dark   = MIN_BRIGHT * DARK_FRACTION;
 
 // ---------- Timing ----------
 const unsigned long SEND_EVERY_MS = 200;  // send a reading over USB 5x per second
-const unsigned long CHIRP_MS      = 80;   // how long one chirp lasts
+
+// ---------- Cricket song (played when night falls) ----------
+// Fireflies are silent, so the jar sounds like the crickets in a night field.
+// One song = 3 trills. One trill = 4 tiny clicks close together ("tr-r-r-rt").
+const int TRILLS           = 3;
+const int CLICKS_PER_TRILL = 4;
+const unsigned long CLICK_ON_MS  = 15;    // buzzer on for each click
+const unsigned long CLICK_OFF_MS = 25;    // gap between clicks
+const unsigned long TRILL_GAP_MS = 300;   // pause between trills
+const unsigned long TRILL_MS = CLICKS_PER_TRILL * (CLICK_ON_MS + CLICK_OFF_MS);
+const unsigned long SONG_MS  = TRILLS * (TRILL_MS + TRILL_GAP_MS);
 
 int reading = 0;                   // latest raw reading (0-4095)
 int light = 100;                   // latest light level (0 = night, 100 = room light)
 float ledLevel = 0;                // smoothed LED brightness (0-255)
 unsigned long lastSend = 0;
-unsigned long chirpStart = 0;
-bool chirping = false;
+unsigned long songStart = 0;
+bool singing = false;
 
 // Read the room for a few seconds and set BRIGHT and DARK from it.
 void calibrate() {
@@ -72,10 +82,24 @@ void calibrate() {
   Serial.println(dark);
 }
 
-void startChirp() {
-  digitalWrite(BUZZER_PIN, HIGH);
-  chirpStart = millis();
-  chirping = true;
+void startCricketSong() {
+  songStart = millis();
+  singing = true;
+}
+
+// Called every loop: works out whether the buzzer should be on right now.
+void updateCricketSong() {
+  if (!singing) return;
+  unsigned long elapsed = millis() - songStart;
+  if (elapsed >= SONG_MS) {                // song finished
+    digitalWrite(BUZZER_PIN, LOW);
+    singing = false;
+    return;
+  }
+  unsigned long inTrill = elapsed % (TRILL_MS + TRILL_GAP_MS);  // where we are in this trill
+  bool clickOn = inTrill < TRILL_MS &&
+                 inTrill % (CLICK_ON_MS + CLICK_OFF_MS) < CLICK_ON_MS;
+  digitalWrite(BUZZER_PIN, clickOn ? HIGH : LOW);
 }
 
 // Lets a page opened from somewhere else (like Live Server) talk to the jar.
@@ -107,10 +131,10 @@ void setupWebServer() {
     server.send(200, "text/plain", String(reading) + "," + String(light));
   });
 
-  // The page asks for a chirp when night falls.
+  // The page asks for the cricket song when night falls.
   server.on("/chirp", []() {
     allowOtherPages();
-    startChirp();
+    startCricketSong();
     server.send(200, "text/plain", "ok");
   });
 
@@ -174,19 +198,16 @@ void loop() {
     Serial.println(light);
   }
 
-  // 4. Listen over USB too: "C" means chirp.
+  // 4. Listen over USB too: "C" means play the cricket song.
   while (Serial.available() > 0) {
     char c = Serial.read();
     if (c == 'C' || c == 'c') {
-      startChirp();
+      startCricketSong();
     }
   }
 
-  // Turn the buzzer off once the chirp is done.
-  if (chirping && millis() - chirpStart >= CHIRP_MS) {
-    digitalWrite(BUZZER_PIN, LOW);
-    chirping = false;
-  }
+  // 5. Play the cricket song (if one is going).
+  updateCricketSong();
 
   delay(5);
 }

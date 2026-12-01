@@ -399,12 +399,11 @@
     // ---------- Output: chirp the buzzer when night falls ----------
     function chirp() {
       flash = 1;                           // fireflies flash on the page too
+      // The jar plays a cricket song (3 trills) when it gets this.
       if (writer) {                        // USB
         writer.write(encoder.encode('C')).catch(() => {});
-        setTimeout(() => writer && writer.write(encoder.encode('C')).catch(() => {}), 250);  // two chirps
       } else if (wifiConnected) {          // WiFi
         sendJarChirp();
-        setTimeout(sendJarChirp, 250);
       }                                    // no board: page-only flash
     }
 
