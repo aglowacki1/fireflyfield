@@ -122,6 +122,7 @@
 - Made the flow in FigJam, from switching the jar on to every response, with both ways of connecting (WiFi and the USB backup).
 - 7 error states, each with its own path back to where you try again: can't reach the jar, lost the jar's WiFi, browser can't use USB, no board chosen, port busy, cable unplugged, and no readings for 5 seconds.
 - **Finding:** I wrote the flow as Mermaid code and imported it with a FigJam plugin (Mermaid-to-Flow). The plugin dropped every second arrow in chained lines, so I had to add the loop-back arrows by hand.
+- The finished flow: [flow.png](flow.png)
 
 ### Power bank and longer wires
 - Ran the jar from a power bank with no laptop. It learned the room light, started the WiFi, and the page and cricket song worked from my phone.
