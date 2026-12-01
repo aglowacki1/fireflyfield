@@ -124,6 +124,10 @@
 - **Finding:** I wrote the flow as Mermaid code and imported it with a FigJam plugin (Mermaid-to-Flow). The plugin dropped every second arrow in chained lines, so I had to add the loop-back arrows by hand.
 - The finished flow: [flow.png](flow.png)
 
+### Figma screens
+- Made 4 screens from real screenshots of the page, with a note under each: idle (laptop, before connecting), responding (connected and fading toward night), responding (LDR covered, full night) and error (jar unplugged, "Lost the jar's WiFi"). The three responding and error screens are at phone width, taken on my phone over the jar's WiFi.
+- The screens: [screens.png](screens.png)
+
 ### Power bank and longer wires
 - Ran the jar from a power bank with no laptop. It learned the room light, started the WiFi, and the page and cricket song worked from my phone.
 - **Finding:** the jar is tall, so one jumper wire per LDR leg doesn't reach the lid. Chaining two male-to-female wires per leg works. Each joint is taped so it can't pull apart.
@@ -142,4 +146,4 @@
 ## Next steps
 - Put the electronics into the jar and test it there (light leaks, sound through the moss, wires when opening the lid).
 - Thin the frost on the front panel so the LED shines brighter.
-- Figma screens (idle, responding, error; one at phone width) and pseudocode.
+- Pseudocode with my real threshold numbers, matching the flow.
