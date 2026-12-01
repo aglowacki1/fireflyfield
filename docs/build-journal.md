@@ -128,6 +128,10 @@
 - Made 4 screens from real screenshots of the page, with a note under each: idle (laptop, before connecting), responding (connected and fading toward night), responding (LDR covered, full night) and error (jar unplugged, "Lost the jar's WiFi"). The three responding and error screens are at phone width, taken on my phone over the jar's WiFi.
 - The screens: [screens.png](screens.png)
 
+### Pseudocode
+- Wrote the pseudocode box by box from the FigJam flow, with the real numbers from my tests and the code: [pseudocode.md](pseudocode.md).
+- It's split into the jar and the page, since they're two programs running at the same time. The page has two loops: one asks for the light 5 times a second, and one animates the scene about 60 times a second so the fade looks smooth.
+
 ### Power bank and longer wires
 - Ran the jar from a power bank with no laptop. It learned the room light, started the WiFi, and the page and cricket song worked from my phone.
 - **Finding:** the jar is tall, so one jumper wire per LDR leg doesn't reach the lid. Chaining two male-to-female wires per leg works. Each joint is taped so it can't pull apart.
@@ -146,4 +150,3 @@
 ## Next steps
 - Put the electronics into the jar and test it there (light leaks, sound through the moss, wires when opening the lid).
 - Thin the frost on the front panel so the LED shines brighter.
-- Pseudocode with my real threshold numbers, matching the flow.
