@@ -19,8 +19,9 @@ REPEAT forever (about every 5 ms):
         BRIGHT = reading, DARK = 15% of the new BRIGHT
     light level = where reading sits between DARK (0) and BRIGHT (100)
     LED target  = the opposite of light level (darker room = brighter LED)
+                  full brightness once light level is 50 or less
     move the LED 5% of the way toward its target   -- so it fades smoothly
-    red at full, green at 12%                      -- mixes into firefly yellow
+    red at full, green at 80%                      -- bright enough to shine through the frost
     every 200 ms: send "reading,light level" over USB
     answer the page if it asks for the light or the cricket song
 

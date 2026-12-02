@@ -137,13 +137,30 @@
 - **Finding:** the jar is tall, so one jumper wire per LDR leg doesn't reach the lid. Chaining two male-to-female wires per leg works. Each joint is taped so it can't pull apart.
 - Moved the LED onto male-to-female wires so it can sit in the moss: red leg to row 23, longest leg to the blue rail, green leg on the resistor jumper to pin 33, and the blue leg taped off.
 
+## 2026-12-02: Making the LED brighter in the jar
+
+### Building the jar
+- Packed the power bank, breadboard and ESP32 in the bottom. The cardboard false floor tilted because all the wires are on one side, so I used foam supports taller than the wires so the cardboard rests on them and not on the wires.
+- **Finding:** the power bank has no on/off button and its plug goes straight into the ESP32, so I leave it running and charge it through its charging cable.
+
+### Brighter LED
+- **Problem:** inside the frosted jar the yellow LED was still very dim, and I couldn't get the frost spray any thinner.
+- **Finding:** at full darkness the code was already running red at 100%, so code can't push it past that. The real limits are the 220Ω resistors, the ESP32's 3.3V and the frost.
+- Changed the code in two ways:
+  1. The LED now reaches full brightness once the light level drops to 50, instead of only in pitch black. A classroom with the lights off isn't fully dark.
+  2. Turned green up. Eyes see green as much brighter than red, so more green = a brighter-looking glow. 100% green looked too green, so I settled on **80%**. I care more about it being visible than about it being perfectly yellow.
+- Added code for the blue leg on GPIO 13 (red + green + blue = white, the brightest), but I don't have a third resistor, so the blue leg stays taped off. Pin 13 has nothing connected, which is harmless.
+- **Finding:** connecting the LED to 5V would make it about twice as bright, but it would be on all the time with no control from the sensor. The proper way is a transistor (like a 2N2222) switched by the ESP32. Never put 5V on a GPIO pin.
+- Ideas if I get a resistor kit: 100Ω instead of 220Ω (about double the brightness), the blue leg, or extra LEDs sharing pins 25 and 33 with their own resistors.
+
 ## Current pins
 
 | Part | Pin |
 |---|---|
 | LDR (light sensor) | GPIO 34 |
 | RGB LED red leg | GPIO 25, through 220Ω |
-| RGB LED green leg | GPIO 33, through 220Ω (12% brightness, for yellow) |
+| RGB LED green leg | GPIO 33, through 220Ω (80% brightness) |
+| RGB LED blue leg | GPIO 13 in code, not wired yet (needs a resistor) |
 | RGB LED longest leg | GND |
 | Buzzer module (S leg) | GPIO 32 |
 

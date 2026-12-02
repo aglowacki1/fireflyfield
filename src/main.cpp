@@ -8,19 +8,26 @@
 // RGB LED (common cathode, longest leg -> GND), red + green = firefly yellow:
 //   GPIO 25 -> 220 ohm -> red leg
 //   GPIO 33 -> 220 ohm -> green leg
+//   GPIO 13 -> resistor -> blue leg
 // Buzzer module: S -> GPIO 32, + -> 3.3V, - -> GND
 // (GPIO 26/27 are wired to the camera on the Freenove WROVER board,
 //  and the GPIO 26 breadboard hole was damaged)
 const int LDR_PIN    = 34;
 const int RED_PIN    = 25;
 const int GREEN_PIN  = 33;
+const int BLUE_PIN   = 13;   // blue leg: red + green + blue = white (brightest)
 const int BUZZER_PIN = 32;
 
 // ---------- Firefly colour ----------
 // How much of each colour to mix in (0.0 = off, 1.0 = full).
 // Too orange? Lower RED_AMOUNT. Too green? Lower GREEN_AMOUNT.
 const float RED_AMOUNT   = 1.0;
-const float GREEN_AMOUNT = 0.12;  // eyes are very sensitive to green, so only a little
+const float GREEN_AMOUNT = 0.8;   // lots of green for brightness through the frost (100% looked too green)
+const float BLUE_AMOUNT  = 1.0;
+
+// The LED reaches full brightness once the light level drops to this (0-100),
+// so it glows fully in a room that's dim but not pitch black.
+const int FULL_GLOW_BELOW = 50;
 
 // ---------- WiFi ----------
 // The jar makes its own WiFi network. Join it, then open http://192.168.4.1
@@ -149,6 +156,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(RED_PIN, OUTPUT);
   pinMode(GREEN_PIN, OUTPUT);
+  pinMode(BLUE_PIN, OUTPUT);
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
 
@@ -182,10 +190,12 @@ void loop() {
   light = constrain(light, 0, 100);
 
   // 1. LED: darker room = brighter LED.
-  int target = map(light, 0, 100, 255, 0);
+  int target = map(light, 0, FULL_GLOW_BELOW, 255, 0);
+  target = constrain(target, 0, 255);
   ledLevel += (target - ledLevel) * 0.05;  // ease toward target so it fades smoothly
   analogWrite(RED_PIN,   (int)(ledLevel * RED_AMOUNT));
   analogWrite(GREEN_PIN, (int)(ledLevel * GREEN_AMOUNT));
+  analogWrite(BLUE_PIN,  (int)(ledLevel * BLUE_AMOUNT));
 
   // 2. Answer the page over WiFi.
   server.handleClient();
